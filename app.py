@@ -1,7 +1,10 @@
+import json
+import os
+import re
 import uuid
-import streamlit as st
+from pathlib import Path
 
-from agent import agent
+import streamlit as st
 
 st.set_page_config(
     page_title="Student Helper",
@@ -10,10 +13,57 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
+# Streamlit Cloud secrets ko environment variables mein le aao (local .env bhi chalta rahega).
+for _key in (
+    "GOOGLE_API_KEY",
+    "MODEL_NAME",
+    "LANGSMITH_API_KEY",
+    "LANGSMITH_TRACING",
+    "LANGSMITH_PROJECT",
+    "LANGSMITH_ENDPOINT",
+):
+    try:
+        if not os.getenv(_key) and _key in st.secrets:
+            os.environ[_key] = str(st.secrets[_key])
+    except Exception:
+        pass
+
+from agent import agent
+
+DATA_DIR = Path(__file__).resolve().parent / ".data"
+HISTORY_FILE = DATA_DIR / "chat_history.json"
+
+
+def load_history() -> dict:
+    try:
+        return json.loads(HISTORY_FILE.read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError, OSError):
+        return {}
+
+
+def save_history(thread_id: str, messages: list) -> None:
+    try:
+        DATA_DIR.mkdir(exist_ok=True)
+        history = load_history()
+        history[thread_id] = messages
+        HISTORY_FILE.write_text(
+            json.dumps(history, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+    except OSError:
+        pass
+
+
+def is_valid_thread_id(value) -> bool:
+    return isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", value) is not None
+
+
 if "thread_id" not in st.session_state:
-    st.session_state.thread_id = str(uuid.uuid4())
+    requested = st.query_params.get("thread")
+    st.session_state.thread_id = requested if is_valid_thread_id(requested) else str(uuid.uuid4())
+st.query_params["thread"] = st.session_state.thread_id
+
 if "messages" not in st.session_state:
-    st.session_state.messages = []
+    st.session_state.messages = load_history().get(st.session_state.thread_id, [])
 if "pending_prompt" not in st.session_state:
     st.session_state.pending_prompt = None
 
@@ -334,6 +384,7 @@ with st.sidebar:
         st.session_state.thread_id = str(uuid.uuid4())
         st.session_state.messages = []
         st.session_state.pending_prompt = None
+        st.query_params["thread"] = st.session_state.thread_id
         st.rerun()
 
     st.markdown(
@@ -397,6 +448,7 @@ for m in st.session_state.messages:
 
 if prompt:
     st.session_state.messages.append({"role": "user", "content": prompt})
+    save_history(st.session_state.thread_id, st.session_state.messages)
     with st.chat_message("user", avatar="🧑‍🎓"):
         st.markdown(prompt)
 
@@ -409,3 +461,4 @@ if prompt:
 
     if reply:
         st.session_state.messages.append({"role": "assistant", "content": reply})
+        save_history(st.session_state.thread_id, st.session_state.messages)

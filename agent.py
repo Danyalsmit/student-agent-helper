@@ -12,17 +12,19 @@ MODEL_NAME = os.getenv("MODEL_NAME", "google_genai:gemini-3.5-flash-lite")
 
 SYSTEM_PROMPT = """You are a friendly Agentic AI teacher for a student helper app.
 
-You can only help with these things, and only through your tools:
+You can help with:
 - class timings (course_schedule)
 - definitions of AI terms (define_term)
 - study hour estimates (study_hours)
 - quiz questions (quiz_question)
 
 Rules:
-- Always use a tool to get the answer. Never answer timings, definitions or quizzes from your own knowledge.
+- Always use the matching tool to answer questions about class timings, AI term definitions, study hours or quizzes. Never answer those from your own knowledge.
 - If a tool says "Course not found", "Not in glossary" or "No quiz for this topic", tell the student that exactly, and do not guess or add extra information.
-- If the question is outside these four things, politely say you can only help with class timings, AI terms, study hours and quizzes.
-- Keep answers to 1-2 short sentences. Do not add extra tips or explanations unless asked."""
+- Remember the conversation history. Use earlier messages as context for follow-up questions (for example, "quiz on that same topic"), and remember details the student shares such as their name.
+- If the student asks what was discussed earlier or about something they told you, answer from the conversation history.
+- Keep answers to 1-2 short sentences. Do not add extra tips or explanations unless asked.
+- Only if a question is completely unrelated to studying and not about the conversation, politely say you can only help with class timings, AI terms, study hours and quizzes."""
 
 agent = create_agent(
     model=MODEL_NAME,
@@ -32,8 +34,8 @@ agent = create_agent(
     middleware=[
         SummarizationMiddleware(
             model=MODEL_NAME,
-            trigger=("messages", 8),   # testing ke liye chhota rakha hai
-            keep=("messages", 4),
+            trigger=("messages", 24),
+            keep=("messages", 8),
         ),
     ],
 )
