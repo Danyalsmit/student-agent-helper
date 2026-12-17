@@ -14,19 +14,59 @@ st.set_page_config(
 )
 
 # Streamlit Cloud secrets ko environment variables mein le aao (local .env bhi chalta rahega).
-for _key in (
+_SECRET_KEYS = (
     "GOOGLE_API_KEY",
+    "GEMINI_API_KEY",
     "MODEL_NAME",
     "LANGSMITH_API_KEY",
     "LANGSMITH_TRACING",
     "LANGSMITH_PROJECT",
     "LANGSMITH_ENDPOINT",
-):
+)
+
+
+def _load_secrets_into_env() -> None:
     try:
-        if not os.getenv(_key) and _key in st.secrets:
-            os.environ[_key] = str(st.secrets[_key])
+        secrets = st.secrets
     except Exception:
-        pass
+        return
+
+    try:
+        items = list(secrets.items())
+    except Exception:
+        return
+
+    for secret_key, secret_value in items:
+        upper = str(secret_key).upper()
+        if upper in _SECRET_KEYS and not os.getenv(upper):
+            os.environ[upper] = str(secret_value)
+
+    if not os.getenv("GOOGLE_API_KEY") and os.getenv("GEMINI_API_KEY"):
+        os.environ["GOOGLE_API_KEY"] = os.environ["GEMINI_API_KEY"]
+
+    # Nested formats bhi support kar lo: [google] api_key = "..." ya api_key = "..."
+    if not os.getenv("GOOGLE_API_KEY"):
+        try:
+            nested = secrets["google"]["api_key"] if "google" in secrets else None
+        except Exception:
+            nested = None
+        if not nested:
+            try:
+                nested = secrets["api_key"] if "api_key" in secrets else None
+            except Exception:
+                nested = None
+        if nested:
+            os.environ["GOOGLE_API_KEY"] = str(nested)
+
+
+_load_secrets_into_env()
+
+if not os.getenv("GOOGLE_API_KEY"):
+    st.error(
+        "GOOGLE_API_KEY missing hai. Streamlit Cloud par **Manage app → Settings → Secrets** "
+        'mein ye line add karein:\n\n```toml\nGOOGLE_API_KEY = "aapki-google-api-key"\n```'
+    )
+    st.stop()
 
 from agent import agent
 
